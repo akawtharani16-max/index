@@ -127,13 +127,29 @@
       font-size: 12px;
       color: var(--muted);
       margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tick-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #4ade80;
+      display: inline-block;
     }
 
     .live-price {
       font-size: 30px;
       font-weight: 800;
       letter-spacing: 0.5px;
+      transition: color 0.15s ease;
     }
+
+    .price-up { color: #4ade80; }
+    .price-down { color: #f87171; }
+    .price-flat { color: var(--text); }
 
     .tf-group {
       display: flex;
@@ -260,7 +276,7 @@
 
     #tv_chart_wrapper {
       width: 100%;
-      height: 360px;
+      height: 380px;
       border-radius: 12px;
       overflow: hidden;
     }
@@ -282,8 +298,11 @@
 
       <div class="price-tf-row">
         <div>
-          <div class="live-label">السعر الحالي (Live)</div>
-          <div class="live-price" id="livePrice">---.--</div>
+          <div class="live-label">
+            <span class="tick-dot" id="tickDot"></span>
+            <span id="priceSourceLabel">السعر الحالي (Live)</span>
+          </div>
+          <div class="live-price price-flat" id="livePrice">---.--</div>
         </div>
         <div class="tf-group">
           <button class="tf-btn" data-tf="3m" onclick="selectTimeframe('3m')">3m</button>
@@ -360,6 +379,56 @@
 
     let soundEnabled = true;
     let lastSignalState = "WAIT";
+    let lastTickPrice = null;
+    let wsActive = false;
+    let tvWidget = null;
+
+    function updatePriceDisplay(newPrice, sourceText = null) {
+      if (newPrice === null || newPrice === undefined || Number.isNaN(Number(newPrice))) return;
+      const num = Number(newPrice);
+      const el = document.getElementById("livePrice");
+      el.textContent = num.toFixed(2);
+
+      el.classList.remove("price-up", "price-down", "price-flat");
+      if (lastTickPrice !== null) {
+        if (num > lastTickPrice) el.classList.add("price-up");
+        else if (num < lastTickPrice) el.classList.add("price-down");
+        else el.classList.add("price-flat");
+      } else {
+        el.classList.add("price-flat");
+      }
+      lastTickPrice = num;
+
+      if (sourceText) {
+        document.getElementById("priceSourceLabel").textContent = sourceText;
+      }
+    }
+
+    function connectLiveTickStream() {
+      try {
+        const ws = new WebSocket("wss://stream.binance.com:9443/ws/paxgusdt@trade");
+        ws.onopen = () => {
+          wsActive = true;
+          document.getElementById("tickDot").style.background = "#4ade80";
+        };
+        ws.onmessage = (event) => {
+          const msg = JSON.parse(event.data);
+          if (msg && msg.p) {
+            updatePriceDisplay(parseFloat(msg.p), "السعر المباشر (Tick)");
+          }
+        };
+        ws.onclose = () => {
+          wsActive = false;
+          document.getElementById("tickDot").style.background = "#f5b942";
+          setTimeout(connectLiveTickStream, 3000);
+        };
+        ws.onerror = () => {
+          wsActive = false;
+        };
+      } catch (e) {
+        wsActive = false;
+      }
+    }
 
     function updateTfButtons() {
       document.querySelectorAll(".tf-btn").forEach((btn) => {
@@ -395,13 +464,13 @@
       } catch (e) {}
     }
 
-    function renderTradingViewChart(tf) {
+    function initTradingViewChart(tf) {
       const wrapper = document.getElementById("tv_chart_wrapper");
       wrapper.innerHTML = '<div id="tv_widget_container" style="width:100%;height:100%;"></div>';
 
       if (typeof TradingView === "undefined") return;
 
-      new TradingView.widget({
+      tvWidget = new TradingView.widget({
         container_id: "tv_widget_container",
         autosize: true,
         symbol: "OANDA:XAUUSD",
@@ -427,6 +496,17 @@
       });
     }
 
+    function setChartTimeframeSmooth(tf) {
+      const intervalCode = TV_INTERVAL_MAP[tf] || "30";
+      if (tvWidget && tvWidget.chart) {
+        try {
+          tvWidget.chart().setResolution(intervalCode);
+          return;
+        } catch (e) {}
+      }
+      initTradingViewChart(tf);
+    }
+
     async function fetchRadar() {
       try {
         const res = await fetch(`${BACKEND_URL}?tf=${encodeURIComponent(currentTf)}`, {
@@ -435,8 +515,8 @@
         if (!res.ok) return;
         const data = await res.json();
 
-        if (data.price !== null && data.price !== undefined) {
-          document.getElementById("livePrice").textContent = Number(data.price).toFixed(2);
+        if (!wsActive && data.price !== null && data.price !== undefined) {
+          updatePriceDisplay(data.price, "السعر الحالي (Radar)");
         }
 
         if (data.ema9 && data.ema21) {
@@ -476,12 +556,13 @@
       currentTf = tf;
       localStorage.setItem(STORAGE_KEY, tf);
       updateTfButtons();
-      renderTradingViewChart(tf);
+      setChartTimeframeSmooth(tf);
       fetchRadar();
     }
 
     updateTfButtons();
-    renderTradingViewChart(currentTf);
+    initTradingViewChart(currentTf);
+    connectLiveTickStream();
     fetchRadar();
     setInterval(fetchRadar, 15000);
   </script>
