@@ -290,7 +290,7 @@
           <div class="au-badge">Au</div>
           <div class="title-group">
             <h1>رادار الذهب <span class="pair-tag">XAUUSD</span></h1>
-            <div class="sub-ind" id="emaSub">EMA 9/21 (close) • ATR 14 (1.5x)</div>
+            <div class="sub-ind" id="emaSub">EMA 9/21 • ATR 14 (1.5x)</div>
           </div>
         </div>
         <button id="soundBtn" class="alert-btn" onclick="toggleSound()">🔔 التنبيه مفعل</button>
@@ -300,7 +300,7 @@
         <div>
           <div class="live-label">
             <span class="tick-dot" id="tickDot"></span>
-            <span id="priceSourceLabel">السعر المباشر (Live)</span>
+            <span id="priceSourceLabel">سعر XAU/USD</span>
           </div>
           <div class="live-price price-flat" id="livePrice">---.--</div>
         </div>
@@ -316,7 +316,7 @@
     <div class="card signal-box">
       <div class="signal-header">
         <span id="signalBadge" class="signal-badge">WAIT</span>
-        <span id="updatedAt" class="meta-info">تحديث: جاري الاتصال...</span>
+        <span id="updatedAt" class="meta-info">تحديث: --:--:--</span>
       </div>
 
       <div class="levels-grid">
@@ -350,8 +350,8 @@
       <div class="chart-title-row">
         <span>الشارت المباشر (XAUUSD)</span>
         <div class="legend-dots">
-          <span><i class="dot dot-green"></i>EMA 9 (close)</span>
-          <span><i class="dot dot-orange"></i>EMA 21 (close)</span>
+          <span><i class="dot dot-green"></i>EMA 9</span>
+          <span><i class="dot dot-orange"></i>EMA 21</span>
         </div>
       </div>
       <div id="tv_chart_wrapper"></div>
@@ -380,7 +380,6 @@
     let soundEnabled = true;
     let lastSignalState = "WAIT";
     let lastPrice = null;
-    let wsActive = false;
     let tvWidget = null;
 
     function formatBeirutTimeNow() {
@@ -390,7 +389,7 @@
       });
     }
 
-    function updatePriceDisplay(newPrice, sourceText = null) {
+    function updatePriceDisplay(newPrice) {
       if (newPrice === null || newPrice === undefined || Number.isNaN(Number(newPrice))) return;
       const num = Number(newPrice);
       const el = document.getElementById("livePrice");
@@ -405,36 +404,6 @@
         el.classList.add("price-flat");
       }
       lastPrice = num;
-
-      if (sourceText) {
-        document.getElementById("priceSourceLabel").textContent = sourceText;
-      }
-    }
-
-    function connectLiveTickStream() {
-      try {
-        const ws = new WebSocket("wss://stream.binance.com:9443/ws/paxgusdt@trade");
-        ws.onopen = () => {
-          wsActive = true;
-          document.getElementById("tickDot").style.background = "#4ade80";
-        };
-        ws.onmessage = (event) => {
-          const msg = JSON.parse(event.data);
-          if (msg && msg.p) {
-            updatePriceDisplay(parseFloat(msg.p), "السعر المباشر (Live Tick)");
-          }
-        };
-        ws.onclose = () => {
-          wsActive = false;
-          document.getElementById("tickDot").style.background = "#f5b942";
-          setTimeout(connectLiveTickStream, 2000);
-        };
-        ws.onerror = () => {
-          wsActive = false;
-        };
-      } catch (e) {
-        wsActive = false;
-      }
     }
 
     function updateTfButtons() {
@@ -522,13 +491,13 @@
         }
         const data = await res.json();
 
-        if (!wsActive && data.price !== null && data.price !== undefined) {
-          updatePriceDisplay(data.price, "سعر XAU/USD (Radar)");
+        if (data.price !== null && data.price !== undefined) {
+          updatePriceDisplay(data.price);
         }
 
         if (data.ema9 && data.ema21) {
           document.getElementById("emaSub").textContent =
-            `EMA 9: ${Number(data.ema9).toFixed(2)} • EMA 21: ${Number(data.ema21).toFixed(2)} (close)`;
+            `EMA 9: ${Number(data.ema9).toFixed(2)} • EMA 21: ${Number(data.ema21).toFixed(2)}`;
         }
 
         const sig = data.signal || "WAIT";
@@ -567,9 +536,8 @@
 
     updateTfButtons();
     initTradingViewChart(currentTf);
-    connectLiveTickStream();
     fetchRadar();
-    setInterval(fetchRadar, 15000);
+    setInterval(fetchRadar, 10000);
   </script>
 </body>
 </html>
