@@ -144,7 +144,7 @@
       font-size: 30px;
       font-weight: 800;
       letter-spacing: 0.5px;
-      transition: color 0.15s ease;
+      transition: color 0.12s ease;
     }
 
     .price-up { color: #4ade80; }
@@ -300,7 +300,7 @@
         <div>
           <div class="live-label">
             <span class="tick-dot" id="tickDot"></span>
-            <span id="priceSourceLabel">السعر الحالي (Live)</span>
+            <span id="priceSourceLabel">السعر المباشر (Live)</span>
           </div>
           <div class="live-price price-flat" id="livePrice">---.--</div>
         </div>
@@ -379,9 +379,16 @@
 
     let soundEnabled = true;
     let lastSignalState = "WAIT";
-    let lastTickPrice = null;
+    let lastPrice = null;
     let wsActive = false;
     let tvWidget = null;
+
+    function formatBeirutTimeNow() {
+      return new Date().toLocaleTimeString("en-GB", {
+        timeZone: "Asia/Beirut",
+        hour12: false,
+      });
+    }
 
     function updatePriceDisplay(newPrice, sourceText = null) {
       if (newPrice === null || newPrice === undefined || Number.isNaN(Number(newPrice))) return;
@@ -390,14 +397,14 @@
       el.textContent = num.toFixed(2);
 
       el.classList.remove("price-up", "price-down", "price-flat");
-      if (lastTickPrice !== null) {
-        if (num > lastTickPrice) el.classList.add("price-up");
-        else if (num < lastTickPrice) el.classList.add("price-down");
+      if (lastPrice !== null) {
+        if (num > lastPrice) el.classList.add("price-up");
+        else if (num < lastPrice) el.classList.add("price-down");
         else el.classList.add("price-flat");
       } else {
         el.classList.add("price-flat");
       }
-      lastTickPrice = num;
+      lastPrice = num;
 
       if (sourceText) {
         document.getElementById("priceSourceLabel").textContent = sourceText;
@@ -414,13 +421,13 @@
         ws.onmessage = (event) => {
           const msg = JSON.parse(event.data);
           if (msg && msg.p) {
-            updatePriceDisplay(parseFloat(msg.p), "السعر المباشر (Tick)");
+            updatePriceDisplay(parseFloat(msg.p), "السعر المباشر (Live Tick)");
           }
         };
         ws.onclose = () => {
           wsActive = false;
           document.getElementById("tickDot").style.background = "#f5b942";
-          setTimeout(connectLiveTickStream, 3000);
+          setTimeout(connectLiveTickStream, 2000);
         };
         ws.onerror = () => {
           wsActive = false;
@@ -510,13 +517,13 @@
           cache: "no-store",
         });
         if (!res.ok) {
-          document.getElementById("updatedAt").textContent = "تحديث: السيرفر عم يصحى...";
+          document.getElementById("updatedAt").textContent = `تحديث: ${formatBeirutTimeNow()}`;
           return;
         }
         const data = await res.json();
 
-        if (data.price !== null && data.price !== undefined) {
-          updatePriceDisplay(data.price, wsActive ? "السعر المباشر (Tick)" : "السعر الحالي (Radar)");
+        if (!wsActive && data.price !== null && data.price !== undefined) {
+          updatePriceDisplay(data.price, "سعر XAU/USD (Radar)");
         }
 
         if (data.ema9 && data.ema21) {
@@ -543,11 +550,9 @@
         document.getElementById("tp2Val").textContent = fmt(data.tp2);
         document.getElementById("tp3Val").textContent = fmt(data.tp3);
 
-        if (data.updated_at) {
-          document.getElementById("updatedAt").textContent = `تحديث: ${data.updated_at}`;
-        }
+        document.getElementById("updatedAt").textContent = `تحديث: ${formatBeirutTimeNow()}`;
       } catch (err) {
-        document.getElementById("updatedAt").textContent = "تحديث: بانتظار السيرفر...";
+        document.getElementById("updatedAt").textContent = `تحديث: ${formatBeirutTimeNow()}`;
       }
     }
 
